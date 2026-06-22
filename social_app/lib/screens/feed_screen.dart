@@ -5,6 +5,10 @@ import '../widgets/common_widgets.dart';
 import '../widgets/post_card.dart';
 import 'post_detail_screen.dart';
 import 'post_form_screen.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../providers/post_provider.dart';
+import '../providers/user_provider.dart';
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
@@ -13,48 +17,23 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  final _api = ApiService();
-
-  bool _loading = true;
-  String? _error;
-  List<Post> _posts = [];
-  Map<int, String> _authorNames = {}; // userId -> name, for showing who posted
-
   @override
   void initState() {
     super.initState();
-    _load();
-  }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<PostProvider>().loadPosts();
+      context.read<UserProvider>().loadUsers();
     });
-    try {
-      final results = await Future.wait([_api.getPosts(), _api.getUsers()]);
-      final posts = results[0] as List<Post>;
-      final users = results[1] as List<User>;
-      setState(() {
-        _posts = posts;
-        _authorNames = {for (final u in users) u.id: u.name};
-        _loading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error =
-            'Couldn\'t load the feed. Check your connection and try again.';
-        _loading = false;
-      });
-    }
   }
 
   Future<void> _openComposer() async {
     final created = await Navigator.of(
       context,
     ).push<Post>(MaterialPageRoute(builder: (_) => const PostFormScreen()));
-    if (created != null) {
-      setState(() => _posts = [created, ..._posts]);
+
+    if (created != null && mounted) {
+      context.read<PostProvider>().addPost(created);
     }
   }
 
@@ -62,11 +41,9 @@ class _FeedScreenState extends State<FeedScreen> {
     final updated = await Navigator.of(context).push<Post>(
       MaterialPageRoute(builder: (_) => PostFormScreen(existingPost: post)),
     );
-    if (updated != null) {
-      setState(() {
-        final i = _posts.indexWhere((p) => p.id == post.id);
-        if (i != -1) _posts[i] = updated;
-      });
+
+    if (updated != null && mounted) {
+      context.read<PostProvider>().updatePost(updated);
     }
   }
 
@@ -88,10 +65,15 @@ class _FeedScreenState extends State<FeedScreen> {
         ],
       ),
     );
+
     if (confirmed != true) return;
+
     try {
-      await _api.deletePost(post.id);
-      setState(() => _posts.removeWhere((p) => p.id == post.id));
+      await ApiService().deletePost(post.id);
+
+      if (mounted) {
+        context.read<PostProvider>().removePost(post.id);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -103,35 +85,50 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final postProvider = context.watch<PostProvider>();
+    final userProvider = context.watch<UserProvider>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Pulse')),
+      appBar: AppBar(
+        centerTitle: true,
+        title: Text(
+          'Social App',
+          style: GoogleFonts.playfairDisplay(
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openComposer,
         child: const Icon(Icons.add),
       ),
-      body: _loading
+      body: postProvider.loading
           ? const LoadingView()
-          : _error != null
-          ? ErrorView(message: _error!, onRetry: _load)
-          : _posts.isEmpty
+          : postProvider.error != null
+          ? ErrorView(
+              message: postProvider.error!,
+              onRetry: postProvider.loadPosts,
+            )
+          : postProvider.posts.isEmpty
           ? const EmptyView(
               message: 'No posts yet. Tap + to share the first one.',
             )
           : RefreshIndicator(
-              onRefresh: _load,
+              onRefresh: postProvider.loadPosts,
               child: ListView.builder(
-                itemCount: _posts.length,
+                itemCount: postProvider.posts.length,
                 itemBuilder: (context, index) {
-                  final post = _posts[index];
+                  final post = postProvider.posts[index];
+
                   return PostCard(
                     post: post,
-                    authorName: _authorNames[post.userId] ?? 'Unknown',
+                    authorName: userProvider.getUserName(post.userId),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => PostDetailScreen(post: post),
                       ),
                     ),
-                    onLike: () => setState(() => post.isLiked = !post.isLiked),
+                    onLike: () => postProvider.toggleLike(post),
                     onEdit: () => _openEdit(post),
                     onDelete: () => _delete(post),
                   );

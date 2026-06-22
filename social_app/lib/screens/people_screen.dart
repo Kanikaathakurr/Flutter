@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import '../api_service.dart';
-import '../models.dart';
+//import '../api_service.dart';
+//import '../models.dart';
 import '../widgets/common_widgets.dart';
 import 'profile_screen.dart';
+import 'package:provider/provider.dart';
+import '../providers/user_provider.dart';
 
 class PeopleScreen extends StatefulWidget {
   const PeopleScreen({super.key});
@@ -11,54 +13,35 @@ class PeopleScreen extends StatefulWidget {
 }
 
 class _PeopleScreenState extends State<PeopleScreen> {
-  final _api = ApiService();
-  bool _loading = true;
-  String? _error;
-  List<User> _users = [];
-
   @override
   void initState() {
     super.initState();
-    _load();
-  }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<UserProvider>().loadUsers();
     });
-    try {
-      final users = await _api.getUsers();
-      setState(() {
-        _users = users;
-        _loading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error = 'Couldn\'t load people. Check your connection and try again.';
-        _loading = false;
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<UserProvider>();
     return Scaffold(
       appBar: AppBar(title: const Text('People')),
-      body: _loading
+      body: provider.loading
           ? const LoadingView()
-          : _error != null
-          ? ErrorView(message: _error!, onRetry: _load)
-          : _users.isEmpty
+          : provider.error != null
+          ? ErrorView(message: provider.error!, onRetry: provider.loadUsers)
+          : provider.users.isEmpty
           ? const EmptyView(message: 'No people found.')
           : RefreshIndicator(
-              onRefresh: _load,
+              onRefresh: provider.loadUsers,
               child: ListView.separated(
-                itemCount: _users.length,
+                itemCount: provider.users.length,
                 separatorBuilder: (_, _) =>
                     const Divider(height: 1, indent: 72),
                 itemBuilder: (context, index) {
-                  final user = _users[index];
+                  final user = provider.users[index];
+
                   return ListTile(
                     leading: CircleAvatar(child: Text(user.initials)),
                     title: Text(user.name),

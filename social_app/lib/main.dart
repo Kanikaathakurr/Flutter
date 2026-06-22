@@ -1,7 +1,23 @@
 import 'package:flutter/material.dart';
-import 'screens/home_shell.dart';
+import 'package:social_app/screens/splash_screen.dart';
+//import 'screens/home_shell.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
-void main() => runApp(const SocialApp());
+import 'providers/post_provider.dart';
+import 'providers/user_provider.dart';
+
+void main() {
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => PostProvider()),
+        ChangeNotifierProvider(create: (_) => UserProvider()),
+      ],
+      child: const SocialApp(),
+    ),
+  );
+}
 
 class SocialApp extends StatelessWidget {
   const SocialApp({super.key});
@@ -10,12 +26,15 @@ class SocialApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Social App',
+
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4)),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueGrey),
+        textTheme: GoogleFonts.montserratTextTheme(),
       ),
-      home: HomeShell(),
+
+      home: const SplashScreen(),
     );
   }
 }
